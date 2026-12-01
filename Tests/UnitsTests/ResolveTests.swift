@@ -48,5 +48,35 @@ struct UnitParsingTests {
         #expect(messyForce.symbol == "N")
     }
     
+    @Test("Malformed Parentheses: Unbalanced or stray parentheses terminate cleanly and return none")
+    func testUnbalancedParenthesesDoNotLoop() {
+        let malformedExpressions = [
+            "mL/kg * min)",
+            ")",
+            "((m/s)))",
+            "mL / (kg * min",
+            "(",
+            ")(",
+            "m / (s * kg))",
+            "(m / s"
+        ]
+        
+        for expression in malformedExpressions {
+            #expect(!ExpressionUnit.hasBalancedParentheses(expression))
+            let resolved = ExpressionUnit.resolve(expression, keep: true)
+            #expect(resolved == StandardUnits.none, "Expected none for malformed expression '\(expression)'")
+        }
+        
+        #expect(ExpressionUnit.hasBalancedParentheses("mL / (kg * min)"))
+        #expect(ExpressionUnit.hasBalancedParentheses("()"))
+        #expect(ExpressionUnit.resolve("()", keep: true) == StandardUnits.none)
+        #expect(ExpressionUnit.userUnits.isEmpty)
+    }
+    
+    @Test("Pathological Exponents: Oversized exponents terminate cleanly and return none")
+    func testOversizedExponentsDoNotStall() {
+        #expect(ExpressionUnit.resolve("m^999999999") == StandardUnits.none)
+        #expect(ExpressionUnit.resolve("(m/s)^999999999") == StandardUnits.none)
+    }
     
 }

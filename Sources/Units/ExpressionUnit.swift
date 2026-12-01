@@ -228,11 +228,29 @@ extension ExpressionUnit {
 
 
 extension ExpressionUnit {
+    private static let maxResolveExponent = 20
+    
+    /// Returns true if all '(' and ')' characters in the expression are properly balanced.
+    public static func hasBalancedParentheses(_ expression: String) -> Bool {
+        var depth = 0
+        for char in expression {
+            if char == "(" {
+                depth += 1
+            } else if char == ")" {
+                depth -= 1
+                if depth < 0 {
+                    return false
+                }
+            }
+        }
+        return depth == 0
+    }
     
     /// Robust parsing from string input, evaluating algebraic combinations.
     internal static func resolve(_ s: String, against allUnits: [ExpressionUnit]) -> (unit: ExpressionUnit, isNew: Bool) {
         let cleaned = s.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleaned.isEmpty { return (StandardUnits.none, false) }
+        guard hasBalancedParentheses(cleaned) else { return (StandardUnits.none, false) }
         
         // 1. Fast Path: Exact Match (e.g., "N", "kg", "m/sec²")
         if let exact = allUnits.first(where: { $0.symbol == cleaned || $0.explicitSymbol == cleaned }) {
@@ -255,6 +273,7 @@ extension ExpressionUnit {
         
         var result = StandardUnits.none
         var operation: Character = "*" // Start by multiplying the first token into 'none'
+        var invalidExponent = false
         
         // Helper to apply any resolved unit (symbol or parenthetical group) to the running result
         func applyTerm(_ termUnit: ExpressionUnit) {
@@ -272,6 +291,10 @@ extension ExpressionUnit {
             let parts = token.components(separatedBy: "^")
             let symbol = parts[0]
             let power = parts.count > 1 ? (Int(parts[1]) ?? 1) : 1
+            if abs(power) > maxResolveExponent {
+                invalidExponent = true
+                return
+            }
             
             // Look up base unit matching either standard symbol or explicit symbol/alias
             guard let baseUnit = allUnits.first(where: {
@@ -293,6 +316,7 @@ extension ExpressionUnit {
         var i = 0
         
         while i < chars.count {
+            let startIndex = i
             let char = chars[i]
             
             if char == "*" || char == "/" {
@@ -314,6 +338,10 @@ extension ExpressionUnit {
                     i += 1
                 }
                 
+                guard depth == 0 else {
+                    return (StandardUnits.none, false)
+                }
+                
                 // Recursively resolve the inner expression
                 let innerString = String(innerChars)
                 let (subUnit, _) = resolve(innerString, against: allUnits)
@@ -332,12 +360,19 @@ extension ExpressionUnit {
                     }
                 }
                 
+                guard abs(power) <= maxResolveExponent else {
+                    return (StandardUnits.none, false)
+                }
+                
                 var finalSubUnit = subUnit
                 if power > 1 {
                     for _ in 2...power { finalSubUnit = finalSubUnit * subUnit }
                 }
                 
                 applyTerm(finalSubUnit)
+            } else if char == ")" {
+                // Defense-in-depth: unmatched closing parenthesis
+                return (StandardUnits.none, false)
             } else {
                 // Accumulate regular token characters until an operator or parenthesis is reached
                 var tokenChars = ""
@@ -346,6 +381,14 @@ extension ExpressionUnit {
                     i += 1
                 }
                 commitToken(tokenChars)
+                if invalidExponent {
+                    return (StandardUnits.none, false)
+                }
+            }
+            
+            // Structural invariant: every loop iteration must consume at least one character
+            if i == startIndex {
+                return (StandardUnits.none, false)
             }
         }
         

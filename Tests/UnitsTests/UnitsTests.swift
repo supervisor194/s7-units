@@ -318,4 +318,89 @@ struct UnitEngineTests {
         #expect(a2.category == .acceleration)
     }
     
+    // MARK: - 6. Dimensionless Conversion Ratios & Algebraic Cancellation
+    
+    @Test("Dimensionless conversion ratio (kg / lbs) is not unitless and cancels properly")
+    func testDimensionlessConversionRatio() {
+        let kgPerLb = StandardUnits.kilograms / StandardUnits.pounds
+        
+        #expect(kgPerLb.signature.isDimensionless)
+        #expect(!kgPerLb.isUnitless)
+        #expect(kgPerLb.symbol == "kg/lbs")
+        #expect(kgPerLb.terms == ["kg": 1, "lbs": -1])
+        
+        // lbs * (kg / lbs) -> kg
+        let lbsTimesRatio = StandardUnits.pounds * kgPerLb
+        #expect(lbsTimesRatio.symbol == "kg")
+        #expect(lbsTimesRatio.terms == ["kg": 1])
+        #expect(lbsTimesRatio.isEquivalent(to: StandardUnits.kilograms))
+        #expect(lbsTimesRatio.category == .mass)
+        
+        // Commutative order: (kg / lbs) * lbs -> kg
+        let ratioTimesLbs = kgPerLb * StandardUnits.pounds
+        #expect(ratioTimesLbs.symbol == "kg")
+        #expect(ratioTimesLbs.terms == ["kg": 1])
+        #expect(ratioTimesLbs.isEquivalent(to: StandardUnits.kilograms))
+        
+        // Reciprocal cancellation: (kg / lbs) * (lbs / kg) -> StandardUnits.none
+        let lbPerKg = StandardUnits.pounds / StandardUnits.kilograms
+        let cancelled = kgPerLb * lbPerKg
+        #expect(cancelled == StandardUnits.none)
+        #expect(cancelled.isUnitless)
+        
+        // Division by ratio: kg / (kg / lbs) -> lbs
+        let divided = StandardUnits.kilograms / kgPerLb
+        #expect(divided.symbol == "lbs")
+        #expect(divided.terms == ["lbs": 1])
+        #expect(divided.isEquivalent(to: StandardUnits.pounds))
+        
+        // Division by unitless scalar preserves numerator unit
+        let dividedByNone = StandardUnits.pounds / StandardUnits.none
+        #expect(dividedByNone == StandardUnits.pounds)
+        #expect(dividedByNone.symbol == "lbs")
+    }
+    
+    @Test("Chained VO2 and CCF metabolic unit cancellation produces kg, ml/min, and kcal/min")
+    func testMetabolicUnitCancellationChain() {
+        let lbs = StandardUnits.pounds
+        let kgPerLb = StandardUnits.kilograms / StandardUnits.pounds
+        let vo2Unit = StandardUnits.milliliters / (StandardUnits.kilograms * StandardUnits.minutes)
+        let ccfUnit = StandardUnits.milliliters / StandardUnits.kilocalories
+        
+        let value0Unit = lbs * kgPerLb
+        #expect(value0Unit.symbol == "kg")
+        #expect(value0Unit.isEquivalent(to: StandardUnits.kilograms))
+        
+        let value1Unit = value0Unit * vo2Unit
+        #expect(value1Unit.symbol == "ml/min")
+        #expect(value1Unit.category == .flowRate)
+        #expect(value1Unit.isEquivalent(to: StandardUnits.milliliters / StandardUnits.minutes))
+        
+        let value2Unit = value1Unit / ccfUnit
+        #expect(value2Unit.symbol == "kcal/min")
+        #expect(value2Unit.category == .power)
+        #expect(value2Unit.isEquivalent(to: StandardUnits.kilocalories / StandardUnits.minutes))
+    }
+    
+    @Test("Floating-point round-trip cancellations remain equivalent across non-decimal SI scales")
+    func testFloatingPointRoundTripEquivalence() {
+        let pairs: [(ExpressionUnit, ExpressionUnit)] = [
+            (StandardUnits.pounds, StandardUnits.kilograms),
+            (StandardUnits.ounces, StandardUnits.kilograms),
+            (StandardUnits.feet, StandardUnits.meters),
+            (StandardUnits.inches, StandardUnits.centimeters),
+            (StandardUnits.gallons, StandardUnits.milliliters),
+            (StandardUnits.cups, StandardUnits.milliliters),
+        ]
+        
+        for (source, target) in pairs {
+            let ratio = target / source
+            #expect(!ratio.isUnitless)
+            let cancelled = source * ratio
+            #expect(cancelled.symbol == target.symbol)
+            #expect(cancelled.isEquivalent(to: target))
+            #expect((cancelled / target) == StandardUnits.none)
+        }
+    }
+    
 }

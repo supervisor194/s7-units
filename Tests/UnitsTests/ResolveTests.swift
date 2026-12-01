@@ -79,4 +79,28 @@ struct UnitParsingTests {
         #expect(ExpressionUnit.resolve("(m/s)^999999999") == StandardUnits.none)
     }
     
+    @Test("Dimensionless conversion ratios resolve with terms and cancel in expressions")
+    func testDimensionlessConversionRatioResolution() {
+        let kgPerLb = ExpressionUnit.resolve("kg / lbs")
+        #expect(!kgPerLb.isUnitless)
+        #expect(kgPerLb.symbol == "kg/lbs")
+        #expect(kgPerLb.terms == ["kg": 1, "lbs": -1])
+        
+        let resolvedKg = ExpressionUnit.resolve("lbs * (kg / lbs)")
+        #expect(resolvedKg == StandardUnits.kilograms)
+        #expect(resolvedKg.symbol == "kg")
+        
+        let vo2 = ExpressionUnit.resolve("ml/(kg*min)")
+        #expect(vo2.symbol == "ml/(kg·min)")
+        
+        let ccf = ExpressionUnit.resolve("ml / kcal")
+        #expect(ccf.symbol == "ml/kcal")
+        
+        let flow = StandardUnits.pounds * kgPerLb * vo2
+        #expect(flow.symbol == "ml/min")
+        
+        let power = flow / ccf
+        #expect(power.symbol == "kcal/min")
+    }
+    
 }

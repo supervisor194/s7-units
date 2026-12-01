@@ -18,7 +18,7 @@ public struct ExpressionUnit:  Hashable, Codable, Sendable, CustomStringConverti
     public var offsetToSI: Double = 0.0
     
     public var isUnitless: Bool {
-        self.signature.isDimensionless
+        self.isEquivalent(to: StandardUnits.none) && self.symbol.isEmpty
     }
     
     // MARK: - Initializers
@@ -71,22 +71,31 @@ public struct ExpressionUnit:  Hashable, Codable, Sendable, CustomStringConverti
             return lhs
         }
         let mergedTerms = mergeTerms(lhs.terms, rhs.terms, operation: +)
-        return ExpressionUnit(
+        let result = ExpressionUnit(
             explicitSymbol: nil, // Clears explicit symbol so canonical string takes over
             terms: mergedTerms,
             signature: lhs.signature * rhs.signature
         )
+        if result.isUnitless {
+            return StandardUnits.none
+        }
+        return result
     }
     
     public static func / (lhs: ExpressionUnit, rhs: ExpressionUnit) -> ExpressionUnit {
         if lhs.isEquivalent(to: rhs) { return StandardUnits.none }
+        if rhs.isUnitless { return lhs }
         
         let mergedTerms = mergeTerms(lhs.terms, rhs.terms, operation: -)
-        return ExpressionUnit(
+        let result = ExpressionUnit(
             explicitSymbol: nil,
             terms: mergedTerms,
             signature: lhs.signature / rhs.signature
         )
+        if result.isUnitless {
+            return StandardUnits.none
+        }
+        return result
     }
     
     // MARK: - Equivalence & Hashing
@@ -102,11 +111,24 @@ public struct ExpressionUnit:  Hashable, Codable, Sendable, CustomStringConverti
         signature.isEquivalent(to: other.signature)
     }
     
-    /// Two units are equivalent if their physical dimensions and offsets match, regardless of symbol.
+    /// Two units are equivalent if their physical dimensions, scales (within floating-point tolerance),
+    /// and offsets match, regardless of symbol.
     /// (e.g., "N" == "kg·m/sec²")
     public func isEquivalent(to other: ExpressionUnit) -> Bool {
-        signature == other.signature &&
-        offsetToSI == other.offsetToSI
+        guard signature.isEquivalent(to: other.signature),
+              offsetToSI == other.offsetToSI else {
+            return false
+        }
+        let lhsScale = signature.scaleToSI
+        let rhsScale = other.signature.scaleToSI
+        if lhsScale == rhsScale {
+            return true
+        }
+        let maxScale = max(abs(lhsScale), abs(rhsScale))
+        guard maxScale.isFinite, maxScale > 0 else {
+            return false
+        }
+        return abs(lhsScale - rhsScale) <= maxScale * 1e-12
     }
     
     public func hash(into hasher: inout Hasher) {

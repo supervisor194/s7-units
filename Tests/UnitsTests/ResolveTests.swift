@@ -13,8 +13,26 @@ struct UnitParsingTests {
     func testDirectMatches() {
         #expect(ExpressionUnit.resolve("N") == StandardUnits.newtons)
         #expect(ExpressionUnit.resolve("kg") == StandardUnits.kilograms)
+        #expect(ExpressionUnit.resolve("mg") == StandardUnits.milligrams)
+        #expect(ExpressionUnit.resolve("ms") == StandardUnits.milliseconds)
+        #expect(ExpressionUnit.resolve("g-force") == StandardUnits.standardGravity2)
         #expect(ExpressionUnit.resolve("m/s²") == StandardUnits.metersPerSecondSquared)
         #expect(ExpressionUnit.resolve("m/sec^2") == StandardUnits.metersPerSecondSquared) // Works due to normalization
+    }
+    
+    @Test("Milligrams and milliseconds resolve and convert accurately")
+    func testMilligramsAndMillisecondsConversions() throws {
+        let mg = ExpressionUnit.resolve("mg")
+        #expect(mg == StandardUnits.milligrams)
+        #expect(mg.category == .mass)
+        let grams = try #require(ConversionEngine.convert(value: 1000.0, from: mg, to: StandardUnits.grams))
+        #expect(abs(grams - 1.0) < 1e-9)
+        
+        let ms = ExpressionUnit.resolve("ms")
+        #expect(ms == StandardUnits.milliseconds)
+        #expect(ms.category == .time)
+        let seconds = try #require(ConversionEngine.convert(value: 2500.0, from: ms, to: StandardUnits.seconds))
+        #expect(abs(seconds - 2.5) < 1e-9)
     }
     
     @Test("Algebraic Path: Expressions parse and compute correctly")

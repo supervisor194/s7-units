@@ -226,5 +226,104 @@ struct ConversionEngineTests {
         let ms2ToG = ConversionEngine.convert(value: 19.6133, from: StandardUnits.metersPerSecondSquared, to: StandardUnits.standardGravity)
         assertAlmostEqual(ms2ToG, 2.0)
     }
+
+    // MARK: - Pressure Conversions (mmHg, Pa, psi)
+    @Test("Pressure: mmHg conversions with Pa, psi, and derived N/m²")
+    func testPressureMmHgConversions() {
+        // 1 mmHg = 133.322387415 Pa
+        let oneMmHgToPa = ConversionEngine.convert(value: 1.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.pascals)
+        assertAlmostEqual(oneMmHgToPa, 133.322387415, tolerance: 1e-6)
+
+        // 120 mmHg (typical systolic BP) to Pa and psi
+        let systolicToPa = ConversionEngine.convert(value: 120.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.pascals)
+        assertAlmostEqual(systolicToPa, 15998.6865, tolerance: 1e-3)
+
+        let systolicToPsi = ConversionEngine.convert(value: 120.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.poundsPerSquareInch)
+        assertAlmostEqual(systolicToPsi, 2.32041, tolerance: 1e-4)
+
+        // 1 psi ≈ 51.714925 mmHg
+        let psiToMmHg = ConversionEngine.convert(value: 1.0, from: StandardUnits.poundsPerSquareInch, to: StandardUnits.millimetersOfMercury)
+        assertAlmostEqual(psiToMmHg, 51.714925, tolerance: 1e-4)
+
+        // 760 mmHg ≈ 101325.014 Pa ≈ 14.69595 psi (1 atm)
+        let atmToPa = ConversionEngine.convert(value: 760.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.pascals)
+        assertAlmostEqual(atmToPa, 101325.014, tolerance: 0.02)
+
+        let atmToPsi = ConversionEngine.convert(value: 760.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.poundsPerSquareInch)
+        assertAlmostEqual(atmToPsi, 14.69595, tolerance: 1e-4)
+
+        // Derived N / m² <-> mmHg
+        let newtonsPerSqM = StandardUnits.newtons / (StandardUnits.meters * StandardUnits.meters)
+        let paDerivedToMmHg = ConversionEngine.convert(value: 13332.2387415, from: newtonsPerSqM, to: StandardUnits.millimetersOfMercury)
+        assertAlmostEqual(paDerivedToMmHg, 100.0, tolerance: 1e-6)
+
+        // Mismatched dimensions must return nil
+        #expect(ConversionEngine.convert(value: 120.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.kilograms) == nil)
+        #expect(ConversionEngine.convert(value: 120.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.milligramsPerDeciliter) == nil)
+        #expect(ConversionEngine.convert(value: 120.0, from: StandardUnits.millimetersOfMercury, to: StandardUnits.percent) == nil)
+    }
+
+    // MARK: - Deciliters & Concentration (mg/dL) Conversions
+    @Test("Volume & Concentration: dL and mg/dL conversions with existing units")
+    func testDecilitersAndConcentrationConversions() {
+        // dL <-> ml, l, fl oz
+        let dlToMl = ConversionEngine.convert(value: 1.0, from: StandardUnits.deciliters, to: StandardUnits.milliliters)
+        assertAlmostEqual(dlToMl, 100.0, tolerance: 1e-9)
+
+        let dlToL = ConversionEngine.convert(value: 10.0, from: StandardUnits.deciliters, to: StandardUnits.liters)
+        assertAlmostEqual(dlToL, 1.0, tolerance: 1e-9)
+
+        let dlToFlOz = ConversionEngine.convert(value: 1.0, from: StandardUnits.deciliters, to: StandardUnits.fluidOunces)
+        assertAlmostEqual(dlToFlOz, 3.3814, tolerance: 1e-3)
+
+        // 100 mg/dL = 1 g/l = 1 mg/ml = 1 kg/m³ = 1000 mg/l
+        let gPerL = StandardUnits.grams / StandardUnits.liters
+        let mgPerMl = StandardUnits.milligrams / StandardUnits.milliliters
+        let mgPerL = StandardUnits.milligrams / StandardUnits.liters
+        let kgPerCubicM = StandardUnits.kilograms / (StandardUnits.meters * StandardUnits.meters * StandardUnits.meters)
+
+        assertAlmostEqual(ConversionEngine.convert(value: 100.0, from: StandardUnits.milligramsPerDeciliter, to: gPerL), 1.0, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 1.0, from: gPerL, to: StandardUnits.milligramsPerDeciliter), 100.0, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 100.0, from: StandardUnits.milligramsPerDeciliter, to: mgPerMl), 1.0, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 100.0, from: StandardUnits.milligramsPerDeciliter, to: kgPerCubicM), 1.0, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 100.0, from: StandardUnits.milligramsPerDeciliter, to: mgPerL), 1000.0, tolerance: 1e-6)
+
+        // Cross-system density: 1 lbs/gal ≈ 11982.6427 mg/dL
+        let lbsPerGal = StandardUnits.pounds / StandardUnits.gallons
+        assertAlmostEqual(ConversionEngine.convert(value: 1.0, from: lbsPerGal, to: StandardUnits.milligramsPerDeciliter), 11982.6427, tolerance: 0.01)
+
+        // Mismatched dimensions must return nil
+        #expect(ConversionEngine.convert(value: 95.0, from: StandardUnits.milligramsPerDeciliter, to: StandardUnits.milligrams) == nil)
+        #expect(ConversionEngine.convert(value: 95.0, from: StandardUnits.milligramsPerDeciliter, to: StandardUnits.deciliters) == nil)
+        #expect(ConversionEngine.convert(value: 95.0, from: StandardUnits.milligramsPerDeciliter, to: StandardUnits.millimetersOfMercury) == nil)
+        #expect(ConversionEngine.convert(value: 95.0, from: StandardUnits.milligramsPerDeciliter, to: StandardUnits.percent) == nil)
+    }
+
+    // MARK: - Percentage (%) Conversions
+    @Test("Ratio: Percentage conversions with unitless scalars and dimensionless ratios")
+    func testPercentConversions() {
+        // % <-> unitless scalar (StandardUnits.none)
+        assertAlmostEqual(ConversionEngine.convert(value: 98.0, from: StandardUnits.percent, to: StandardUnits.none), 0.98, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 0.98, from: StandardUnits.none, to: StandardUnits.percent), 98.0, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 100.0, from: StandardUnits.percent, to: StandardUnits.none), 1.0, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 98.0, from: StandardUnits.percent, to: StandardUnits.percent), 98.0, tolerance: 1e-9)
+
+        // % <-> dimensionless ratios of existing units
+        let cmPerM = StandardUnits.centimeters / StandardUnits.meters
+        assertAlmostEqual(ConversionEngine.convert(value: 50.0, from: cmPerM, to: StandardUnits.percent), 50.0, tolerance: 1e-9)
+
+        let mlPerL = StandardUnits.milliliters / StandardUnits.liters
+        assertAlmostEqual(ConversionEngine.convert(value: 5.0, from: mlPerL, to: StandardUnits.percent), 0.5, tolerance: 1e-9)
+        assertAlmostEqual(ConversionEngine.convert(value: 10.0, from: StandardUnits.percent, to: mlPerL), 100.0, tolerance: 1e-9)
+
+        let gPerKg = StandardUnits.grams / StandardUnits.kilograms
+        assertAlmostEqual(ConversionEngine.convert(value: 25.0, from: gPerKg, to: StandardUnits.percent), 2.5, tolerance: 1e-9)
+
+        // Mismatched dimensions must return nil
+        #expect(ConversionEngine.convert(value: 98.0, from: StandardUnits.percent, to: StandardUnits.meters) == nil)
+        #expect(ConversionEngine.convert(value: 98.0, from: StandardUnits.percent, to: StandardUnits.millimetersOfMercury) == nil)
+        #expect(ConversionEngine.convert(value: 98.0, from: StandardUnits.percent, to: StandardUnits.milligramsPerDeciliter) == nil)
+        #expect(ConversionEngine.convert(value: 98.0, from: StandardUnits.percent, to: StandardUnits.beatsPerMinute) == nil)
+    }
     
 }

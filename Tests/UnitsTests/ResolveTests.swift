@@ -120,5 +120,32 @@ struct UnitParsingTests {
         let power = flow / ccf
         #expect(power.symbol == "kcal/min")
     }
+
+    @Test("Vitals units (mmHg, %, mg/dL, dL) resolve directly and in compound expressions")
+    func testVitalsUnitsResolution() {
+        #expect(ExpressionUnit.resolve("mmHg", keep: true) == StandardUnits.millimetersOfMercury)
+        #expect(ExpressionUnit.resolve("%", keep: true) == StandardUnits.percent)
+        #expect(ExpressionUnit.resolve("mg/dL", keep: true) == StandardUnits.milligramsPerDeciliter)
+        #expect(ExpressionUnit.resolve("dL", keep: true) == StandardUnits.deciliters)
+        #expect(ExpressionUnit.userUnits.isEmpty)
+
+        // Spaced algebraic forms snap to canonical core units
+        #expect(ExpressionUnit.resolve("mg / dL") == StandardUnits.milligramsPerDeciliter)
+        #expect(ExpressionUnit.resolve("(mg/dL) * dL") == StandardUnits.milligrams)
+
+        // Compound expressions using new units
+        let spo2Rate = ExpressionUnit.resolve("% / min")
+        #expect(spo2Rate.symbol == "%/min")
+        #expect(spo2Rate.category == .rate)
+
+        let bpRate = ExpressionUnit.resolve("mmHg / min")
+        #expect(bpRate.symbol == "mmHg/min")
+
+        // Regression: percent (scaleToSI = 0.01) must NOT hijack unitless cancellation or other ratios
+        #expect(ExpressionUnit.resolve("m / m") == StandardUnits.none)
+        let kgPerLb = ExpressionUnit.resolve("kg / lbs")
+        #expect(kgPerLb.symbol == "kg/lbs")
+        #expect(kgPerLb.category == .ratio)
+    }
     
 }

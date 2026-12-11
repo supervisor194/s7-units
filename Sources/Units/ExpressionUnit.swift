@@ -198,6 +198,7 @@ public enum UnitCategory: String, Codable, Sendable {
     case force, pressure, energy, power
     case temperature
     case flowRate, efficiency
+    case ratio
     case none
 }
 
@@ -206,7 +207,7 @@ extension ExpressionUnit {
         let sig = self.signature
         
         switch (sig.mass, sig.length, sig.time, sig.temperature) {
-        case (0, 0, 0, 0): return .none        // Unitless / Scalar
+        case (0, 0, 0, 0): return self.isUnitless ? .none : .ratio // Unitless / Scalar vs Ratio (%)
             
             // Geometry
         case (0, 1, 0, 0): return .length      // m

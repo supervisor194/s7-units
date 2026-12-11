@@ -402,5 +402,70 @@ struct UnitEngineTests {
             #expect((cancelled / target) == StandardUnits.none)
         }
     }
+
+    // MARK: - 7. Vitals Units (mmHg, %, mg/dL, dL) Algebra & Categories
+
+    @Test("Vitals units have accurate categories, compatibility, and algebraic behavior")
+    func testVitalsUnitsAlgebraAndCategories() throws {
+        // Categories & compatibility
+        #expect(StandardUnits.millimetersOfMercury.category == .pressure)
+        #expect(StandardUnits.millimetersOfMercury.isCompatible(with: StandardUnits.pascals))
+        #expect(StandardUnits.millimetersOfMercury.isCompatible(with: StandardUnits.poundsPerSquareInch))
+
+        #expect(StandardUnits.deciliters.category == .volume)
+        #expect(StandardUnits.deciliters.isCompatible(with: StandardUnits.milliliters))
+        #expect(StandardUnits.deciliters.isCompatible(with: StandardUnits.liters))
+
+        #expect(StandardUnits.milligramsPerDeciliter.category == .density)
+        #expect(StandardUnits.milligramsPerDeciliter.canonicalSymbol == "mg/dL")
+        #expect(StandardUnits.milligramsPerDeciliter.isCompatible(with: StandardUnits.grams / StandardUnits.liters))
+        #expect(StandardUnits.milligramsPerDeciliter.isCompatible(with: StandardUnits.kilograms / (StandardUnits.meters * StandardUnits.meters * StandardUnits.meters)))
+
+        #expect(StandardUnits.percent.category == .ratio)
+        #expect(StandardUnits.percent.signature.isDimensionless)
+        #expect(!StandardUnits.percent.isUnitless)
+        #expect(StandardUnits.none.category == .none)
+
+        // Algebraic cancellation: (mg/dL) * dL -> mg
+        let massFromConc = StandardUnits.milligramsPerDeciliter * StandardUnits.deciliters
+        #expect(massFromConc.symbol == "mg")
+        #expect(massFromConc.category == .mass)
+        #expect(massFromConc.isEquivalent(to: StandardUnits.milligrams))
+
+        // Concentration * liters -> mass (100 mg/dL * 1 l = 1 g)
+        let concTimesLiter = StandardUnits.milligramsPerDeciliter * StandardUnits.liters
+        #expect(concTimesLiter.category == .mass)
+        let grams = try #require(ConversionEngine.convert(value: 100.0, from: concTimesLiter, to: StandardUnits.grams))
+        #expect(abs(grams - 1.0) < 1e-9)
+
+        // Pressure * area -> force (1 mmHg * 1 m² = 133.322387415 N)
+        let forceFromMmHg = StandardUnits.millimetersOfMercury * (StandardUnits.meters * StandardUnits.meters)
+        #expect(forceFromMmHg.category == .force)
+        let newtons = try #require(ConversionEngine.convert(value: 1.0, from: forceFromMmHg, to: StandardUnits.newtons))
+        #expect(abs(newtons - 133.322387415) < 1e-6)
+
+        // Percentage algebra
+        #expect((StandardUnits.percent / StandardUnits.percent) == StandardUnits.none)
+        #expect((StandardUnits.percent * StandardUnits.none) == StandardUnits.percent)
+        #expect((StandardUnits.percent / StandardUnits.none) == StandardUnits.percent)
+
+        let percentPerMin = StandardUnits.percent / StandardUnits.minutes
+        #expect(percentPerMin.symbol == "%/min")
+        #expect(percentPerMin.category == .rate)
+
+        let percentOfMeter = StandardUnits.percent * StandardUnits.meters
+        #expect(percentOfMeter.category == .length)
+        #expect(percentOfMeter.isEquivalent(to: StandardUnits.centimeters))
+    }
+
+    @Test("All core units have unique persistentKeys and round-trip via fetch")
+    func testCorePersistentKeysUniqueAndFetchable() {
+        var seenKeys = Set<String>()
+        for unit in StandardUnits.core {
+            let key = unit.persistentKey
+            #expect(seenKeys.insert(key).inserted, "Duplicate persistentKey for unit \(unit.symbol)")
+            #expect(ExpressionUnit.fetch(key: key) == unit)
+        }
+    }
     
 }

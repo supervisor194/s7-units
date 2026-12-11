@@ -62,6 +62,7 @@ public enum StandardUnits: Sendable {
     
     //  Volume (Length^3)
     public static let milliliters = ExpressionUnit(symbol: "ml",    signature: DimensionalSignature(length: 3, scaleToSI: 1e-6))
+    public static let deciliters  = ExpressionUnit(symbol: "dL",    signature: DimensionalSignature(length: 3, scaleToSI: 0.0001))
     public static let liters      = ExpressionUnit(symbol: "l",   signature: DimensionalSignature(length: 3, scaleToSI: 0.001))
     public static let metricCups  = ExpressionUnit(symbol: "mc",    signature: DimensionalSignature(length: 3, scaleToSI: 0.00025)) // 250 ml standard
     public static let fluidOunces = ExpressionUnit(symbol: "fl oz", signature: DimensionalSignature(length: 3, scaleToSI: 0.0000295735))
@@ -117,6 +118,13 @@ public enum StandardUnits: Sendable {
     // Pressure
     public static let pascals = ExpressionUnit(symbol: "Pa", wrapping: newtons / (meters * meters))
     public static let poundsPerSquareInch = ExpressionUnit(symbol: "psi", wrapping: poundsForce / (inches * inches))
+    public static let millimetersOfMercury = ExpressionUnit(symbol: "mmHg", signature: DimensionalSignature(mass: 1, length: -1, time: -2, scaleToSI: 133.322387415))
+    
+    // Concentration / Density
+    public static let milligramsPerDeciliter = ExpressionUnit(symbol: "mg/dL", wrapping: milligrams / deciliters)
+    
+    // Ratio / Percentage
+    public static let percent = ExpressionUnit(symbol: "%", signature: DimensionalSignature(scaleToSI: 0.01))
     
     // Volume
     public static let cubicCentimeters = ExpressionUnit(symbol: "cc", wrapping: centimeters * centimeters * centimeters)
@@ -149,14 +157,16 @@ public enum StandardUnits: Sendable {
         grams, milligrams, pounds, ounces,
         milliseconds, minutes, hours, days, weeks, months, quarters, years,
         celsius, fahrenheit,
-        milliliters, liters, metricCups, fluidOunces, teaspoons, tablespoons, cups, pints, quarts, gallons, barrels,
+        milliliters, deciliters, liters, metricCups, fluidOunces, teaspoons, tablespoons, cups, pints, quarts, gallons, barrels,
         standardGravity, standardGravity2, poundsForce, feetPerSecondSquared, metersPerSecondSquared, metersPerSecSquared, newtons,
         metersPerSecond, feetPerSecond, knots, milesPerHour, kilometersPerHour,
         beatsPerMinute, breathsPerMinute, revolutionsPerMinute, cubicFeetPerMinute, gallonsPerMinute, milesPerGallon, litersPerMinute, cubicMetersPerSecond, gallonsPerHour, barrelsPerDay,
-        pascals, poundsPerSquareInch,
+        pascals, poundsPerSquareInch, millimetersOfMercury,
+        milligramsPerDeciliter,
         cubicCentimeters, squareFeet, squareFeet2, squareMeters, squareMeters2,
         joules, kilojoules, calories, kilocalories, dietaryCalories,
         watts, kilowatts, wattHours, kilowattHours,
+        percent,
     ]
     
 }

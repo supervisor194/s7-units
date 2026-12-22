@@ -463,6 +463,8 @@ struct UnitEngineTests {
         var seenKeys = Set<String>()
         for unit in StandardUnits.core {
             let key = unit.persistentKey
+            #expect(key.count == 16)
+            #expect(key.allSatisfy { ($0 >= "0" && $0 <= "9") || ($0 >= "a" && $0 <= "f") })
             #expect(seenKeys.insert(key).inserted, "Duplicate persistentKey for unit \(unit.symbol)")
             #expect(ExpressionUnit.fetch(key: key) == unit)
         }

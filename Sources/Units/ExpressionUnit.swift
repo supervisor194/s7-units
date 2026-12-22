@@ -437,98 +437,155 @@ extension ExpressionUnit {
 extension ExpressionUnit {
     private static let lock = NSLock()
     private static let userDefaultsKey = "com.engage.customUserUnits"
-    
+    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+    private static let maxResolveCacheEntries = 512
+
     /// A deterministic, cross-device unique key derived from both the symbol and its mathematical definition.
     public var persistentKey: String {
         let sortedTerms = terms.sorted(by: { $0.key < $1.key })
             .map { "\($0.key):\($0.value)" }
             .joined(separator: "_")
-        
+
         let symbolPayload = explicitSymbol?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "none"
-        
+
         // Combine symbol and all physics parameters into the hash input
         let rawSignature = "sym:\(symbolPayload)_m\(signature.mass)_l\(signature.length)_t\(signature.time)_temp\(signature.temperature)_sc\(signature.scaleToSI)_off\(offsetToSI)_\(sortedTerms)"
-        
-        let inputData = Data(rawSignature.utf8)
-        let hashed = SHA256.hash(data: inputData)
-        let hashString = hashed.compactMap { String(format: "%02x", $0) }.joined()
-        
-        return String(hashString.prefix(16))
+
+        let hashed = SHA256.hash(data: Data(rawSignature.utf8))
+        var ascii = [UInt8]()
+        ascii.reserveCapacity(16)
+        let digits = Self.hexDigits
+        for byte in hashed.prefix(8) {
+            ascii.append(digits[Int(byte >> 4)])
+            ascii.append(digits[Int(byte & 0x0F)])
+        }
+        return String(decoding: ascii, as: UTF8.self)
     }
-    
-    nonisolated(unsafe) private static var cache: [String: ExpressionUnit] = {
-        var cache: [String: ExpressionUnit] = [:]
-        for unit in StandardUnits.core {
-            cache[unit.persistentKey] = unit
+
+    private struct CacheState {
+        var byKey: [String: ExpressionUnit]
+        var sortedUserUnits: [ExpressionUnit]
+        var allUnits: [ExpressionUnit]
+        var resolvedCache: [String: (unit: ExpressionUnit, isNew: Bool)]
+    }
+
+    private static let coreEntries: [(key: String, unit: ExpressionUnit)] = StandardUnits.core.map {
+        ($0.persistentKey, $0)
+    }
+
+    private static let coreKeys: Set<String> = Set(coreEntries.map(\.key))
+
+    private static func makeCacheState(userUnits: [ExpressionUnit]) -> CacheState {
+        var byKey: [String: ExpressionUnit] = Dictionary(minimumCapacity: coreEntries.count + userUnits.count)
+        for entry in coreEntries {
+            byKey[entry.key] = entry.unit
         }
-        
-        for unit in loadFromDisk() {
-            cache[unit.persistentKey] = unit
+        var userByKey: [String: ExpressionUnit] = [:]
+        for unit in userUnits {
+            let key = unit.persistentKey
+            byKey[key] = unit
+            if !coreKeys.contains(key) {
+                userByKey[key] = unit
+            }
         }
-        return cache
-    }()
-    
+        let sortedUsers = userByKey
+            .sorted { $0.key < $1.key }
+            .map(\.value)
+        return CacheState(
+            byKey: byKey,
+            sortedUserUnits: sortedUsers,
+            allUnits: StandardUnits.core + sortedUsers,
+            resolvedCache: [:]
+        )
+    }
+
+    nonisolated(unsafe) private static var cacheState: CacheState = makeCacheState(userUnits: loadFromDisk())
+
     /// Looks up any unit (core or custom) by its deterministic SHA256 persistentKey
     public static func fetch(key: String) -> ExpressionUnit? {
         lock.lock()
         defer { lock.unlock() }
-        return cache[key]
+        return cacheState.byKey[key]
     }
-    
+
     /// Parses an expression string into an ExpressionUnit. Optionally persists it to disk if keep is true.
     public static func resolve(_ expression: String, keep: Bool = false) -> ExpressionUnit {
-        let (unit, isNew) = resolve(expression, against: all)
+        let cached: (unit: ExpressionUnit, isNew: Bool)?
+        let snapshotAll: [ExpressionUnit]
+        lock.lock()
+        cached = cacheState.resolvedCache[expression]
+        snapshotAll = cacheState.allUnits
+        lock.unlock()
+
+        if let hit = cached {
+            if hit.isNew && keep && hit.unit != StandardUnits.none {
+                registerUserUnit(hit.unit)
+            }
+            return hit.unit
+        }
+
+        let (unit, isNew) = resolve(expression, against: snapshotAll)
+
+        lock.lock()
+        if cacheState.resolvedCache.count < maxResolveCacheEntries {
+            cacheState.resolvedCache[expression] = (unit, isNew)
+        }
+        lock.unlock()
+
         if isNew && keep && unit != StandardUnits.none {
             registerUserUnit(unit)
         }
         return unit
     }
-    
+
     public static func registerUserUnit(_ unit: ExpressionUnit) {
-        lock.lock()
-        defer { lock.unlock() }
-        
         let key = unit.persistentKey
-        cache[key] = unit
-        
-        // Collect all user units currently in cache (everything except core)
-        let coreKeys = Set(StandardUnits.core.map { $0.persistentKey })
-        let userDefinedUnits = cache.values.filter { !coreKeys.contains($0.persistentKey) }
-        
-        saveToDisk(Array(userDefinedUnits))
+        let userDefinedUnits: [ExpressionUnit]
+
+        lock.lock()
+        cacheState.byKey[key] = unit
+        if !coreKeys.contains(key) {
+            let sortedUsers = cacheState.byKey
+                .filter { !coreKeys.contains($0.key) }
+                .sorted { $0.key < $1.key }
+                .map(\.value)
+            cacheState.sortedUserUnits = sortedUsers
+            cacheState.allUnits = StandardUnits.core + sortedUsers
+        }
+        cacheState.resolvedCache.removeAll(keepingCapacity: true)
+        userDefinedUnits = cacheState.sortedUserUnits
+        lock.unlock()
+
+        saveToDisk(userDefinedUnits)
     }
-    
+
     /// All active user-defined custom units served instantly from memory cache
     public static var userUnits: [ExpressionUnit] {
         lock.lock()
         defer { lock.unlock() }
-        let coreKeys = Set(StandardUnits.core.map { $0.persistentKey })
-        return cache.values.filter { !coreKeys.contains($0.persistentKey) }
+        return cacheState.sortedUserUnits
     }
-        
+
     /// Combined list of all built-in core units and user-defined custom units served from memory cache in a guaranteed deterministic order
     public static var all: [ExpressionUnit] {
         lock.lock()
         defer { lock.unlock() }
-        
-        // Core units always lead in their exact declaration order
-        let coreKeys = Set(StandardUnits.core.map { $0.persistentKey })
-        
-        // User units are sorted deterministically by persistentKey
-        let sortedUserUnits = cache.values
-            .filter { !coreKeys.contains($0.persistentKey) }
-            .sorted { $0.persistentKey < $1.persistentKey }
-        
-        return StandardUnits.core + sortedUserUnits
+        return cacheState.allUnits
     }
-    
+
     public static func deleteUserUnits() {
         lock.lock()
-        defer { lock.unlock() }
-        cache = [:]
-        for unit in StandardUnits.core {
-            cache[unit.persistentKey] = unit
+        var byKey: [String: ExpressionUnit] = Dictionary(minimumCapacity: coreEntries.count)
+        for entry in coreEntries {
+            byKey[entry.key] = entry.unit
         }
+        cacheState = CacheState(
+            byKey: byKey,
+            sortedUserUnits: [],
+            allUnits: StandardUnits.core,
+            resolvedCache: [:]
+        )
+        lock.unlock()
         UserDefaults.standard.removeObject(forKey: userDefaultsKey)
     }
     

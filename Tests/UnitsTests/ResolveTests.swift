@@ -2,7 +2,7 @@ import Testing
 @testable import S7Units
 
 
-@Suite("String Resolution and Parsing Tests")
+@Suite("String Resolution and Parsing Tests", .serialized)
 struct UnitParsingTests {
     
     init() {
@@ -146,6 +146,25 @@ struct UnitParsingTests {
         let kgPerLb = ExpressionUnit.resolve("kg / lbs")
         #expect(kgPerLb.symbol == "kg/lbs")
         #expect(kgPerLb.category == .ratio)
+    }
+
+    @Test("Cached all/userUnits/resolve stay consistent across registerUserUnit and deleteUserUnits")
+    func testCachedUnitRegistryConsistency() {
+        ExpressionUnit.deleteUserUnits()
+        defer { ExpressionUnit.deleteUserUnits() }
+
+        #expect(ExpressionUnit.userUnits.isEmpty)
+        #expect(ExpressionUnit.all.count == StandardUnits.core.count)
+
+        let custom = ExpressionUnit.resolve("g/hr", keep: true)
+        #expect(ExpressionUnit.userUnits.contains(custom))
+        #expect(ExpressionUnit.all.contains(custom))
+        #expect(ExpressionUnit.fetch(key: custom.persistentKey) == custom)
+        #expect(ExpressionUnit.resolve("g/hr") == custom)
+
+        ExpressionUnit.deleteUserUnits()
+        #expect(ExpressionUnit.userUnits.isEmpty)
+        #expect(ExpressionUnit.all.count == StandardUnits.core.count)
     }
     
 }
